@@ -21,7 +21,7 @@ def simulate_epoch(
 
     for step in range(N):
         mu = Policy.ForwardPass(np.array([time_grid[step], trajectory[step]]))[0]
-        if deterministic:
+        if deterministic == True:
             u = mu
         else:
             u = np.clip(np.random.normal(mu, sigma), -10, 10)
@@ -42,11 +42,21 @@ def evaluate_policy(Environment, Policy , initial_state = 0.0):
     (traj,
     _, 
     actions, 
-    rewards) = simulate_epoch(Environment, Policy, initial_state ,sigma=0.0, deterministic=True)
+    rewards) = simulate_epoch(
+        Environment, 
+        Policy, 
+        initial_state ,
+        deterministic=True)
     return traj, actions, episode_cost(rewards)
 
-# Update der Policy Parameter
-def train_step(Environment, Policy, sigma, alpha, initial_state =0.0, clip=100.0):
+# Update der Policy Parameter mittels Reinforce
+def train_step(
+        Environment, 
+        Policy, 
+        sigma, 
+        alpha, 
+        initial_state =0.0, 
+        clip=100.0):
     N = Environment.N
 
     # Simulation einer Trajektorie
@@ -80,14 +90,14 @@ def train_step(Environment, Policy, sigma, alpha, initial_state =0.0, clip=100.0
     Policy.set_parameters(new_params)
     return episode_cost(rewards)
 
-
+# Update mittels SVG
 def train_step_pathwise(
         Environment, 
         Policy, 
-        sigma, 
-        alpha, 
-        initial_state = 0.0 , 
-        clip=100.0):
+        sigma,                      # Explorations Rauschen
+        alpha,                      # Lernrate    
+        initial_state = 0.0, 
+        clip=10.0):
     
     N = Environment.N
     h = Environment.h
@@ -107,12 +117,23 @@ def train_step_pathwise(
         # mu(ti,xi) = NN
         mu  = Policy.ForwardPass(np.array([time_grid[k], trajectory[k]]))[0]
 
-        # u -> N(mu,sigma^2)
-        u   = np.clip(np.random.normal(mu, sigma), -10, 10)
+        # u -> N(mu,sigma^2) bzw. wenn sigma = 0 dann u=mu
+        #---------------------------------------------------------
+        if sigma == 0.0:
+            u = np.clip(mu,-clip,clip)
+        else:
+            u = np.clip(np.random.normal(mu, sigma), -clip, clip)
         actions[k] = u
 
-        # Sensitivitaet dmu/dx (Komponente 1 des Gradienten nach dem Input)
-        mu_x_hist[k] = Policy.sensitivities(np.array([time_grid[k], trajectory[k]]))[1]
+        # Sensitivitaet dmu/dx 
+        mu_x_hist[k] = Policy.sensitivities(
+            np.array(
+                [
+                    time_grid[k], 
+                    trajectory[k]
+                ]
+            )
+            )[1]
 
         # Interaktion mit der Umgebung
         #----------------------------------------------------------------------
@@ -122,25 +143,30 @@ def train_step_pathwise(
 
     rewards[N] = Environment.terminal_reward(trajectory[N])
 
-    # Backward Pass:
+    # Backward Pass: Lösen der allgemeinen adjungierten
+    #-----------------------------------------------------------------------
     p = np.zeros(N + 1)
-    p[N] = 2.0 * trajectory[N]      # dPhi/dx = 2x_N
+    p[N] = Environment.transversality_condition(trajectory[N])  
 
     for k in range(N - 1, -1, -1):
-        L_u  = 2.0 * actions[k]
+        L_u  = Environment.L_u(trajectory[k],actions[k])
+        L_x  = Environment.L_x(trajectory[k],actions[k])
+        f_x  = Environment.f_x(trajectory[k],actions[k])
+        f_u  = Environment.f_u(trajectory[k],actions[k])
         mu_x = mu_x_hist[k]
-        # p' = -(L_x + L_u dmu/dx) - (f_x + f_u dmu/dx) * p
-        # L_x + L_u*mu_x + (f_x + f_u*mu_x) * p_k  mit L_x=f_x=f_u=1
-        p[k] = p[k + 1] + h * ((1.0 + L_u * mu_x) + (1.0 + mu_x) * p[k + 1])
+        # p'= -(L_x + L_u dmu/dx) - (f_x + f_u dmu/dx) * p
+        p[k] = p[k + 1] + h * (
+            (L_x + L_u * mu_x) + (f_x + f_u * mu_x) * p[k + 1]
+            )
 
     # Gradient:
     grad = np.zeros(Policy.parameter_dim)
     for k in range(N):
         # L(x,u) = x+u^2 -> L_u = 2u, L_x = 1
-        L_u  = 2.0 * actions[k]
+        f_u  = Environment.f_u(trajectory[k],actions[k])
+        L_u  = Environment.L_u(trajectory[k],actions[k])
         # nabla J = E[int_0^T dmu/dtheta * (L_u + p*f_u) dt]
-        # (L_u + p_k * f_u) * dmu/dtheta  mit f_u = 1
-        grad += h * (L_u + p[k]) * Policy.Backpropagation(
+        grad += h * (L_u + p[k] * f_u) * Policy.Backpropagation(
             np.array([time_grid[k], trajectory[k]]))
 
     # Update Schritt
@@ -149,3 +175,5 @@ def train_step_pathwise(
     Policy.set_parameters(new_params)
 
     return episode_cost(rewards)   
+
+# Ende -----------------------------------------------------------------------------

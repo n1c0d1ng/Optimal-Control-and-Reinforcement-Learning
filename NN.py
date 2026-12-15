@@ -5,22 +5,22 @@ import numpy as np
 # a_1 = tanh(z_1)
 # V   = W_N a_1 + b_N
 class Neural_Network_One_Layer:
-    def __init__(self, n=5, input_dim=2, output_dim=1):
-        self.n = n
+    def __init__(self, h=5, input_dim=2, output_dim=1):
+        self.h = h
         self.input_dim = input_dim
         self.output_dim = output_dim
-        self.parameter_dim = n * input_dim + n + output_dim * n + output_dim
+        self.parameter_dim = h * input_dim + h + output_dim * h + output_dim
         
         # Parameter initialisieren als (n,) statt (n,1) Vektoren
-        self.W1 = np.random.randn(n, input_dim)     # (n, Input)
-        self.b1 = np.random.randn(n)                # (n,)
-        self.WN = np.random.randn(output_dim, n)    # (Output, n)
+        self.W1 = np.random.randn(h, input_dim)     # (h, Input)
+        self.b1 = np.random.randn(h)                # (h,)
+        self.WN = np.random.randn(output_dim, h)    # (Output, h)
         self.bN = np.random.randn(output_dim)       # (Output,)
 
     def ForwardPass(self, Input_Vector):
         input_vec = Input_Vector                    # (Input,)
-        z1 = self.W1 @ input_vec + self.b1          # (n,)
-        a1 = np.tanh(z1)                            # (n,)
+        z1 = self.W1 @ input_vec + self.b1          # (h,)
+        a1 = np.tanh(z1)                            # (h,)
         V = self.WN @ a1 + self.bN                  # (1,)
         if self.output_dim == 1:
             return V[0], a1, z1                     # V (1,) V[0] skalar
@@ -31,19 +31,19 @@ class Neural_Network_One_Layer:
     # flatten(): Geht Zeilenweise vor: [[1,2],[3,4]] -> [1,2,3,4]
     def Backpropagation(self, Input_Vector):
         V, a1, z1 = self.ForwardPass(Input_Vector)
-        delta_1 = self.WN.flatten() * (1 - a1**2)   # (n,)
-        delta_1 = delta_1.reshape(self.n, 1)        # (n,1)
-        dVdWN = a1                                  # (n,)
+        delta_1 = self.WN.flatten() * (1 - a1**2)   # (h,)
+        delta_1 = delta_1.reshape(self.h, 1)        # (h,1)
+        dVdWN = a1                                  # (h,)
         dVdbN = np.array([[1]])                     # (1,1)
         input_vec = Input_Vector.reshape(-1,1)      # (Input_Dim,1)
-        dVdW1 = delta_1 @ input_vec.T               # (n,1) @ (1,Input_Dim) = (n,Input_Dim)
-        dVdb1 = delta_1                             # (n,1)
+        dVdW1 = delta_1 @ input_vec.T               # (h,1) @ (1,Input_Dim) = (h,Input_Dim)
+        dVdb1 = delta_1                             # (h,1)
         grad = np.concatenate([
-            (dVdW1.T).flatten(),                    # (Input_Dim * n,)
-            dVdb1.flatten(),                        # (n,)
-            dVdWN.flatten(),                        # (n,)
+            (dVdW1.T).flatten(),                    # (Input_Dim * h,)
+            dVdb1.flatten(),                        # (h,)
+            dVdWN.flatten(),                        # (h,)
             dVdbN.flatten()                         # (1,)
-            ])                                      # (Input_Dim * n + 2n+1,)
+            ])                                      # (Input_Dim * h + 2h+1,)
         return grad
     
     def get_parameters(self):
@@ -61,18 +61,18 @@ class Neural_Network_One_Layer:
         index = 0
 
         for _ in range(self.input_dim):
-            col = params[index:index+self.n]
-            index += self.n
+            col = params[index:index+self.h]
+            index += self.h
             cols.append(col)
         self.W1 = np.column_stack(cols)
 
         # b1
-        self.b1 = params[index:index+self.n]
-        index += self.n
+        self.b1 = params[index:index+self.h]
+        index += self.h
 
         # W_N:
-        WN_size = self.output_dim * self.n
-        self.WN = params[index:index+WN_size].reshape(self.output_dim, self.n)
+        WN_size = self.output_dim * self.h
+        self.WN = params[index:index+WN_size].reshape(self.output_dim, self.h)
         index += WN_size
 
         # b_N:
@@ -83,8 +83,8 @@ class Neural_Network_One_Layer:
     # delta^1 = W^N * [1 - (a_1)^2] 
     def sensitivities(self, Input_Vector):
         a1 = self.ForwardPass(Input_Vector)[1]
-        delta_1 = self.WN.flatten() * (1 - a1**2)   # (n,)
-        grad_x = delta_1 @ self.W1                    # (input_dim,)
+        delta_1 = self.WN.flatten() * (1 - a1**2)       # (n,)
+        grad_x = delta_1 @ self.W1                      # (input_dim,)
         return grad_x
 
 
@@ -264,9 +264,22 @@ class Neural_ODE_MLP:
         self.dim_state = dim_state
         self.dim_control = dim_control
 
+        self.W1x = np.random.randn(self.layers, self.dim_state)               # (h, n)
+        self.W1u = np.random.randn(self.layers, self.dim_control)             # (h, m)
+        self.b1 = np.zeros(layers)                                            # (h,)
+        self.WN = np.random.randn(self.dim_state, self.layers)                # (n, h)
+        self.bN = np.zeros(dim_state)                                         # (n,)
+
         # 2hn+h+n+(hm)
         self.parameter_dim = 2*layers*dim_state+dim_state+layers+layers*dim_control
         self.method = method
+
+        self.X_data = None
+        self.U_data = None
+        self.time_grid = None
+        self.number_trajectories = 0
+        self.time_steps = None
+        self.x0 = None
 
     # Einlesen der Daten: 
     def read_data(self, path):
@@ -292,15 +305,35 @@ class Neural_ODE_MLP:
                     2+self.dim_state+k] 
                 
         # Hier LeChun Regel: Paper GLeichung 16
-        # Var(W) = 1/(fan-in * Var(Input))
+        # fan_in * Var(W) * Var(X) = 1 -> sqrt(Var(W)) = 1/sqrt(fan_in * Var(X))
+        # die Varianz 1 ist eine Design Entscheidung da E=0 und mit Var=1 liegen die 
+        # Werte in diesem Bereich abs(z)<2 wo der tanh gut definiert ist
         # #-------------------------------------------------------------------------------    
-        self.W1x = np.random.randn(self.layers, self.dim_state)               # (h, n)
-        self.W1u = np.random.randn(self.layers, self.dim_control)             # (h, m)
-        self.b1 = np.random.randn(self.layers)                                # (h,)
-        self.WN = np.random.randn(self.dim_state, self.layers)                # (n, h)
-        self.bN = np.random.randn(self.dim_state)                             # (n,)
-        self.x0 = self.X_data[0]                                              # (n,M)
+        var_x = np.var(self.X_data, axis=(0, 2))
+        var_u = np.var(self.U_data, axis=(0, 2))
 
+        self.W1x = 1/np.sqrt(self.dim_state * var_x)[:,None] * self.W1x     # (h, n)
+        self.W1u = 1/np.sqrt(self.dim_control * var_u)[:,None] * self.W1u   # (h, m)
+        self.WN =  1/np.sqrt(self.layers) * self.WN                         # (n, h)
+        self.x0 = self.X_data[0]                                            # (n, M)
+
+    def add_trajectory(self, traj, actions, time_grid):
+        N = len(actions)                                                    # (N,)
+        x_col = np.asarray(traj)[:N].reshape(N, self.dim_state, 1)          # (N, n, 1)
+        u_col = np.asarray(actions).reshape(N, self.dim_control, 1)         # (N, m, 1)
+
+        if self.X_data is None:
+            self.X_data = x_col
+            self.U_data = u_col
+            self.time_grid = np.asarray(time_grid)[:N]
+        else:
+            self.X_data = np.concatenate([self.X_data, x_col], axis=2)
+            self.U_data = np.concatenate([self.U_data, u_col], axis=2)
+
+        self.time_steps          = N                                        # = N
+        self.number_trajectories = self.X_data.shape[2]                     # = M
+        self.x0                  = self.X_data[0]                           # (n , M)
+    
     # Forward Computation
     def forward(self):
         # M Trajektorien, N Zeitpunkte, Zustandsdimension n
@@ -399,7 +432,7 @@ class Neural_ODE_MLP:
                 self.S_wN[i+1,:,:,j] = self.S_wN[i,:,:,j] + dt * (f_x @ self.S_wN[i,:,:,j] + U_wN)
                 self.S_bN[i+1,:,:,j] = self.S_bN[i,:,:,j] + dt * (f_x @ self.S_bN[i,:,:,j] + U_bN)
 
-    # Gradient update
+    # Berechnung des Gradienten: Mittels der Hyperparameter aus read_data
     def compute_gradient(self):
         M = self.number_trajectories
         N = self.time_steps
@@ -521,23 +554,26 @@ class Neural_ODE_MLP:
         return loss_before, lr
 
     # Fertiges Netz auswerten:
+    # x'=f(x,u) -> x hat Dimension: dim_state
     #---------------------------------------------------------------------------------
-    def f_point(self, x, u):
-        x = np.atleast_1d(x); u = np.atleast_1d(u)
-        z = self.W1x @ x + self.W1u @ u + self.b1
-        return self.WN @ np.tanh(z) + self.bN
+    def compute(self, x, u):
+        x = np.atleast_1d(x)
+        u = np.atleast_1d(u)
+        z = self.W1x @ x + self.W1u @ u + self.b1           # (h,n)(n,1)+(h,m)(m,1)=(h,1)
+        return self.WN @ np.tanh(z) + self.bN               # (n,h)(h,1) = (n,1)
 
-    def dfdx(self, x, u):
+    def derivative_x(self, x, u):
         x = np.atleast_1d(x); u = np.atleast_1d(u)
-        z = self.W1x @ x + self.W1u @ u + self.b1
-        alpha = 1 - np.tanh(z)**2
-        return self.WN @ np.diag(alpha) @ self.W1x
+        z = self.W1x @ x + self.W1u @ u + self.b1           # (h,n)(n,1)+(h,m)(m,1) = (h,1)
+        alpha = 1 - np.tanh(z)**2                           # (h,1)
+        return self.WN @ np.diag(alpha) @ self.W1x          # (n,h)(h,h)(h,n) = (n,n)
 
-    def dfdu(self, x, u):
-        x = np.atleast_1d(x); u = np.atleast_1d(u)
-        z = self.W1x @ x + self.W1u @ u + self.b1
-        alpha = 1 - np.tanh(z)**2
-        return self.WN @ np.diag(alpha) @ self.W1u
+    def derivative_u(self, x, u):
+        x = np.atleast_1d(x)
+        u = np.atleast_1d(u)
+        z = self.W1x @ x + self.W1u @ u + self.b1           #
+        alpha = 1 - np.tanh(z)**2                           # (h,1)
+        return self.WN @ np.diag(alpha) @ self.W1u          # (n,h)(h,h)(h,m) = (n,m)
 
 class LNN_trjectory:
     def __init__(self,layers =10, dim_state =1):

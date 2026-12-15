@@ -1945,7 +1945,7 @@ bestimmt werden kann.
 
 Wir halten uns an die Definitionen in \cite{gerdts2012}
 
-\begin{definition}\label{OCP}
+\begin{definition}\label{def:OCP}
     Seien $t_0<t_f$ feste Zeiten und 
     %
     \begin{align*}
@@ -3361,18 +3361,25 @@ eindeutig durch $\bm{\theta}$ bestimmt, denn es gilt:
 %----------------------------------------------------------------
 Ziel ist es nun eine den Gradienten 
 %
-\begin{align*}
+\begin{align}
     \nabla_{\bm{\theta}} J(\bm{\theta}) 
     =
     \nabla_{\bm{\theta}} 
-    \mathsf{E}
+    \mathsf{E}_{\bm{u} \sim \pi_{\bm{\theta}}}
     \left[
-        \sum_{i=0}^{N-1}
-        L(\bm{x}_i, \bm{u}_i) 
-        +
-        \Phi(\bm{x}_N)
+        R(\bm{u})
     \right]
-\end{align*}
+    \quad
+    R(\bm{u}) 
+    := 
+    \sum_{k=0}^{N-1} 
+    L\left(
+        \bm{x}_k,\bm{u}_k 
+    \right) 
+    \cdot h + \Phi(\bm{x}_N)
+    \label{eq:Objective_RL}
+\end{align}
+
 
 zu berechnen um gradientenbasierte Optimierungsverfahren zur Lösung des Problems
 zu verwenden. Nachfolgend stellen wir zwei Ansätze dies zu konstruieren vor und 
@@ -3403,12 +3410,7 @@ Wir definieren die natürliche Filtration
 \end{align*}
 
 Aus $\bm{x}_{k} = \bm{x}_k (\bm{u}_0 , \bm{u}_1 , \cdots , \bm{u}_{k-1})$
-folgern wir $\sigma(\bm{x}_i) \subset \mathcal{F}_i$. Wir schreiben 
-%
-\begin{align*}
-    R(\bm{u}) := \sum_{k=0}^{N-1} L(\bm{x}_k, \bm{u}_k) \cdot h + \Phi(\bm{x}_N)
-\end{align*}
- 
+folgern wir $\sigma(\bm{x}_i) \subset \mathcal{F}_i$. 
 Verwendung der Score-Function:
 % d/dtheta log(pi_theta) = 1/pi_theta * d/dtheta pi_theta
 \begin{align*}
@@ -3714,11 +3716,11 @@ Wir definieren:
 Für eine feste Realisierung $\bm{\xi}$ definieren wir 
 %
 \begin{align*}
-    \bm{F}(\bm{x},t,\bm{\theta})
+    \bm{F}(\bm{x},t,\bm{\theta}; \bm{\xi})
     :=
     \bm{f}(\bm{x},\bm{\mu}(\bm{x},t, \bm{\theta}) + \sigma \cdot \bm{\xi}_t)
     \quad
-    \bar{L}(\bm{x},t,\bm{\theta})
+    \bar{L}(\bm{x},t,\bm{\theta};\bm{\xi})
     :=
     L(\bm{x},\bm{\mu}(\bm{x},t, \bm{\theta}) + \sigma \cdot \bm{\xi}_t)
 \end{align*}
@@ -3731,34 +3733,35 @@ Für das Zielfunktional erhalten wir
     =
     \mathsf{E}_{\bm{\xi}}
     \left[
-        R(\bm{\xi}, \bm{\theta})
+        R(\bm{\theta}; \bm{\xi})
     \right]
     =
     \mathsf{E}_{\bm{\xi}}
     \left[
-        \int_{t_0}^{t_f} \bar{L}(\bm{x},t,\bm{\theta}) \dt + \Phi(\bm{x}(t_f))
+        \int_{t_0}^{t_f} \bar{L}(\bm{x},t,\bm{\theta}, \bm{\xi}) \dt + \Phi(\bm{x}(t_f;\bm{\xi}))
     \right]
     \quad
-    \bm{\dot{x}}(\bm{\xi}, \bm{\theta})
+    \frac{\mathsf{d}\bm{x}}{\dt} %(t ; \bm{\xi}, \bm{\theta}) 
     =
-    \bm{F}(\bm{x},t,\bm{\theta})
+    \bm{F}(\bm{x},t,\bm{\theta}; \bm{\xi})
 \end{align*}
 
-Anwendung von (\ref{eq:optimal_condition_Vector_case}) 
+Anwendung der Optimalitätsbedingung aus (\ref{eq:optimal_condition_Vector_case}) 
 auf $R(\bm{\theta})$ liefert
-% Maximumprinzip Anwenden
+% Maximumprinzip Anwenden + adjungierte Gleichung
 \begin{align*}
     \nabla_{\bm{\theta}}
-    R(\bm{\theta}, \bm{\xi})
-    =
+    R(\bm{\theta}; \bm{\xi})
+    &=
     \int_{t_0}^{t_f} 
     \bar{L}_{\bm{\theta}}^T + \bm{F}_{\bm{\theta}}^T \cdot \bm{p} \dt
-    \quad
-    \bm{\dot{p}}(t, \bm{\xi}) =
+    \\
+    \frac{\mathsf{d} \bm{p}}{\dt} % (t; \bm{\xi})
+    &=
     -
     \bar{L}_{\bm{x}}^T - \bm{F}_{\bm{x}}^T \cdot \bm{p}(t) 
     \quad
-    \bm{p}(t_f, \bm{\xi}) = \Phi_{\bm{x}}(\bm{x}(t_f))^T
+    \bm{p}(t_f ; \bm{\xi}) = \Phi_{\bm{x}}(\bm{x}(t_f;\bm{\xi}))^T
 \end{align*}
 
 Für die partiellen Ableitungen gilt:\footnote{
@@ -3766,7 +3769,7 @@ Für die partiellen Ableitungen gilt:\footnote{
     are defined as the partial derivatives.
     %
     \begin{align*}
-        \bar{L}_{\bm{\theta}}(\bm{x},t,\bm{\theta})
+        \bar{L}_{\bm{\theta}}(\bm{x},t,\bm{\theta};\bm{\xi})
         &=
         \frac{\partial}{\partial \bm{\theta}}
         L(\bm{x},\bm{\mu}(\bm{x},t, \bm{\theta}) + \sigma \cdot \bm{\xi}_t)
@@ -3775,7 +3778,7 @@ Für die partiellen Ableitungen gilt:\footnote{
         \cdot
         \frac{\partial \bm{\mu}}{\partial \bm{\theta}}
         \\
-        \bm{F}_{\bm{\theta}}(\bm{x},t,\bm{\theta})
+        \bm{F}_{\bm{\theta}}(\bm{x},t,\bm{\theta};\bm{\xi})
         &=
         \frac{\partial}{\partial \bm{\theta}}
         \bm{f}(\bm{x},\bm{\mu}(\bm{x},t, \bm{\theta}) + \sigma \cdot \bm{\xi}_t)
@@ -3834,7 +3837,7 @@ Einsetzen liefert:
     \right)^T
     \dt
     \\
-    \bm{\dot{p}}(t,\bm{\xi})
+    \frac{\mathsf{d}\bm{p}(t,\bm{\xi})}{\dt}
     &=
     -
     \left(
@@ -3852,7 +3855,7 @@ Einsetzen liefert:
 
 Im Erwartungswert über die Zufallsvariablen $\bm{\xi}_t$ erhalten wir den 
 Stochastic Value Gradient:
-% nabla J 
+% nabla J: hier die fertige Formel 
 \begin{align}
     \nabla_{\bm{\theta}} J(\bm{\theta}) 
     =
@@ -3883,7 +3886,7 @@ Stochastic Value Gradient:
 Wir formulieren nun den Stochastic Value Gradient Algorithmus
 (vgl. \cite{HessPathwise}),
 mittels (\ref{eq:SVG_Gradient}).
-Wir verwenden erneut das setting aus \ref{alg:REINFORCE}.
+Wir verwenden erneut das setting aus (\ref{alg:REINFORCE}).
 
 \begin{algorithm}
     \caption{Stochastic Value Gradient}\label{alg:SVG}
@@ -5473,29 +5476,8 @@ Sei also $\bm{\delta} := \left(W^{(N)}\right)^T \cdot \bm{p} \in \mathbb{R}^h$, 
 
 \subsection{Application on Control Problems}
 
-Wir betrachten die Dynamik aus dem Beispiel \ref{eq:OCP_Toy_Problem} 
 %
-\begin{align*}
-    f(x(t),u(t)) = x(t)+u(t)+1 
-\end{align*}
-
-
-\cite{PMP_controller}
-Wir betrachten nachfolgend die logistischen Gleichung:
-%
-\begin{align}
-    \frac{\mathsf{d}x(t)}{\dt}
-    =
-    \frac{1}{2} \cdot x(t) \cdot (2-x(t)) 
-    \Rightarrow
-    x(t) 
-    = 
-    \Phi(t,x_0)
-    =
-    \frac{2x_0}{(2 - x_0) e^{-(t-t_0)} + x_0}
-    \label{eq:logistic_ODE}
-\end{align}
-
+Betrachten wir erneut Beispiel (\ref{eq:OCP_Toy_Problem}). 
 Wir nutzen ein MLP mit einem Hidden-Layer und $20$ Neurons (\ref{eq:MLP_One_hidden_layer}). 
 Wir nutzen als Aktivierungsfunktion $\tanh$ und integrieren die State und Adjoint Gleichung mittels explizitem 
 Eulerverfahren. Für die Lernrate nutzen wir Backtracking mit der Armijo-Regel\footnote{
@@ -5520,27 +5502,195 @@ Eulerverfahren. Für die Lernrate nutzen wir Backtracking mit der Armijo-Regel\f
         \leq
         J(\bm{x}) - c \cdot \alpha \norm{\nabla_{\bm{x}} J(\bm{x})}^2
     \end{align*}
+    \label{footnote:Armijo}
 }
 Wir erhalten folgende Entwicklung von Loss und Lernrate:
 %
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.85\textwidth]{Logistics_ODE_Loss_Learning_rate.png} %
+    \includegraphics[width=0.85\textwidth]{Toy_Problem_Loss_Learning_rate.png} %
     \caption{Lernrate und Loss Entwicklung im Training}
-    \label{fig:logistics_ODE_learned_Dynamik}
+    \label{fig:Toy_Problem_learned_Dynamik}
 \end{figure}
 
-Die Simulation des Startzustandes $x_0 = \frac{1}{2}$ gegen die analytische Lösung 
-sieht wie folgt aus: 
-%
+Wir wenden das Gradientenverfahren (vgl. \cite{gerdts2012}) auf der gelernten Dynamik an. 
+Das liefert die optimalen Steuerung als Open-loop Controler (vgl. \cite{PMP_controller}), 
+wobei wir die Bezeichungen aus Definition \ref{def:OCP} und 
+die Optimalitätsbedingung aus Abschnitt \ref{Gradientherleitung_Optimal_Control} verwenden.
+
+% Algorithmus PMP-Controller
+\begin{algorithm}
+    \caption{PMP Controller}\label{alg:PMP-Controler}
+    \begin{algorithmic}[1]
+        \State Learning of the System Dynamics $\bm{f}(\bm{x}, \bm{u})$
+        \While{$\norm{\nabla_{\bm{u}} J} > \epsilon$}
+            \State Compute $\bm{x}^{(k)}= \bm{x}(\bm{u}^{(k)})$ from
+            %
+            $\begin{aligned}
+                \frac{\dd \bm{x}(t)}{\dt} = \bm{f}(\bm{x}, \bm{u}^{(k)})
+            \end{aligned}$
+            %
+            \State Transversality Condition 
+            $\begin{aligned}
+                \bm{p}(t_f) = 
+                \nabla_{\bm{x}} \Phi(\bm{x}^{(k)}(t_f))
+            \end{aligned}$
+            %
+            \State Compute $\bm{p}^{(k)}= \bm{p}(\bm{x}^{(k)},\bm{u}^{(k)})$ from 
+            %
+            $\begin{aligned}
+                \frac{\dd \bm{p}(t)}{\dt} 
+                = 
+                - 
+                \frac{\partial L(\bm{x}^{(k)},\bm{u}^{(k)})^T}{\partial \bm{x}}
+                - 
+                \frac{\partial \bm{f}(\bm{x}^{k}, \bm{u}^{(k)})^T}{\partial \bm{x}}
+                \cdot 
+                \bm{p}(t)
+            \end{aligned}$
+            %
+            \State Compute the Gradient
+            %
+            $\begin{aligned}
+                \nabla_{\bm{u}} J
+                =
+                \frac{\partial L(\bm{x}^{(k)},\bm{u}^{(k)})^T}{\partial \bm{u}}
+                +
+                \frac{\partial \bm{f}(\bm{x}^{(k)}, \bm{u}^{(k)})^T}{\partial \bm{u}}
+                \cdot 
+                \bm{p}(t) 
+            \end{aligned}$
+            \State Perform Gradient descent with Armiojo-Rule\textsuperscript{\ref{footnote:Armijo}}
+            % on page~\pageref{footnote:Armijo})
+            $\begin{aligned}
+                \bm{u}^{(k+1)} 
+                \leftarrow
+                \bm{u}^{(k)} 
+                - \alpha
+                \cdot 
+                \nabla_{\bm{u}}J 
+            \end{aligned}$
+        \EndWhile
+    \end{algorithmic}
+\end{algorithm}
+
+Im folgenden sind die Simulationen für Beispiel \ref{eq:OCP_Toy_Problem} gegeben.
+Es wurden eine unterschiedliche Anzahl an Trainingsläufen um die Systemdynamik zu lernen.
+Die jeweils berechnete Steuerung mittels PMP-Controler \ref{alg:PMP-Controler} wurde 
+anschließend in die wahre Systemdynamik wieder eingesetzt. 
+
 \begin{figure}[htbp]
     \centering
-    \includegraphics[width=0.85\textwidth]{Logistics_ODE_Plot.png} %
-    \caption{Simulation der logistischen ODE mittels gelernter Dynamik}
-    \label{fig:logistics_ODE_plot}
+    \includegraphics[width=0.85\textwidth]{Toy_Problem_PMP.png} %
+    \caption{State and Control for the PMP Controler}
+    \label{fig:Toy_Problem_PMP}
 \end{figure}
 
-% Dokumentiere den Fehler der SImulation:
+% Jeweils einmal für Adjoint und Sensitivity
+% N | u_error | x_error | Costs | rel. Error | time 
+Für beiden Berechnungsmethoden des Gradienten erhalten wir eine ähnliche Genauigkeit, jedoch sehen wir 
+die bereits in der Literatur bekannte deutlich höhere Rechenzeit des Sensitivity Ansatzes im Vergleich zum 
+Adjoint Ansatz. Unser simples Problem mit $20$ Hidden-Neuronen besitzt bereits schon $81$ Parameter. 
+Für jeden dieser Parameter muss eine ODE gelöst werden. 
+Dieser Ansatz ist für praktische MLPs mit Tausenden von Parametern nicht praktikabel,
+da die Dimension der Parameter rein strukturell sehr groß wird in Relation zur 
+Dimension des Zustandes. 
+
+\begin{itemize}
+    \item Adjoint 
+    %
+    \begin{center}
+        \begin{tabular}{l l l l l l}
+            Train Episodes  & Time [s]   & Max Error $u$ & Max Error $x$ & Cost          & rel. Error \\ \hline
+            %-------------------------------------------------------------------------------------------
+            $N=10$          & $1.295$    & $0.206859$    & $0.164817$    & $0.798176$    & $5.53\%$
+            \\
+            $N=50$          & $5.79$     & $0.141824$    & $0.091499$    & $0.771085$    & $1.94\%$
+            \\
+            $N=100$         & $11.13$    & $0.092693$    & $0.021429$    & $0.760505$    & $0.55\%$
+            \\
+            $N=250$         & $27.827$   & $0.057531$    & $0.009619$    & $0.757554$    & $0.16\%$
+            \\
+            $N=500$         & $54.993$   & $0.048213$    & $0.030142$    & $0.75801$      & $0.21\%$
+            \\
+            $N=6000$        & $663.723$  & $0.048213$    & $0.072609$    & $0.75686$     & $0.06\%$
+        \end{tabular}
+    \end{center}
+    \item Sensitivity 
+    \begin{center}
+        \begin{tabular}{l l l l l l}
+            Train Episodes  & Time [s]   & Max Error $u$ & Max Error $x$ & Cost          & rel. Error \\ \hline 
+            %-------------------------------------------------------------------------------------------
+            $N=10$          & $87.6269$  & $0.261626$    & $0.183933$    & $0.81526$     & $7.78\%$
+            \\
+            $N=50$          & $432.325$  & $0.27308$     & $0.246482$    & $0.837418$    & $10.71\%$
+            \\
+            $N=100$         & $859.978$  & $0.071755$    & $0.037622$    & $0.759549$    & $0.42\%$
+            \\
+            $N=250$         & $2162.8$   & $0.072562$    & $0.023451$    & $0.757936$    & $0.21\%$
+            \\
+            $N=500$         & $4437.08$  & $0.14916$     & $0.045996$    & $0.761845$    & $0.72\%$
+            \\
+            $N=6000$        & $64823.39$ & $0.03668$     & $0.057812$    & $0.756653$    & $0.036\%$
+        \end{tabular}
+    \end{center}
+\end{itemize}
+
+Im nächsten Schritt wollen wir nun diesen Ansatz erweitern und die Steuerung 
+durch eine parametrisierte Policy darstellen. Da wir die Dynamik lernen verwenden wir zur Berechnung
+des Gradienten den Stochastic Value Gradient aus (\ref{eq:SVG_Gradient}):
+
+\begin{align*}
+    \nabla_{\bm{\theta}} J(\bm{\theta})
+    =
+    \mathsf{E}_{\bm{\xi}}
+    \left[
+        \int_{t_0}^{t_f}
+        \nabla_{\bm{u}} H(\bm{\mu}(t, \bm{x}; \bm{\theta}) + \sigma \bm{\xi})
+        \cdot
+        \frac{\partial \bm{\mu}(t, \bm{x}; \bm{\theta})}{\partial \bm{\theta}}
+        \dt
+    \right]
+\end{align*}
+
+\begin{itemize}
+    \item Stochastic Value Gradient (SVG)
+    \begin{center}
+        \begin{tabular}{l l l l l l}
+            Train Episodes  & Max Error $u$ & Max Error $x$ & Cost          & rel. Error \\ \hline 
+            %-------------------------------------------------------------------------------------------
+            $N=10$          & $0.1152$      & $0.1425$      & $0.7859$      & $3.90\%$
+            \\
+            $N=50$          & $0.2835$      & $0.0954$      & $0.7768$      & $2.70\%$
+            \\
+            $N=100$         & $0.4318$      & $0.1384$      & $0.8015$      & $5.97\%$
+            \\
+            $N=250$         & $0.3345$      & $0.0536$      & $0.7681$      & $1.55\%$
+            \\
+            $N=500$         & $0.4411$      & $0.1145$      & $0.7920$      & $4.71\%$
+            \\
+            $N=6000$        & $0.0803$      & $0.0119$      & $0.7578$      & $0.19\%$
+        \end{tabular}
+    \end{center}
+    \item Deterministic Value Gradient (HAC)
+    \begin{center}
+        \begin{tabular}{l l l l l l}
+            Train Episodes  & Max Error $u$ & Max Error $x$ & Cost          & rel. Error \\ \hline 
+            %-------------------------------------------------------------------------------------------
+            $N=10$          & $0.1602$      & $0.0788$      & $0.7716$      & $2.01\%$
+            \\
+            $N=50$          & $0.3259$      & $0.0469$      & $0.7675$      & $1.47\%$
+            \\
+            $N=100$         & $0.0652$      & $0.0843$      & $0.7663$      & $1.31\%$
+            \\
+            $N=250$         & $0.1981$      & $0.0662$      & $0.7671$      & $1.42\%$
+            \\
+            $N=500$         & $0.2821$      & $0.1259$      & $0.8000$      & $5.77\%$
+            \\
+            $N=6000$        & $0.1887$      & $0.0558$      & $0.7645$     & $1.07\%$
+        \end{tabular}
+    \end{center}
+\end{itemize}
 
 \newpage
 
