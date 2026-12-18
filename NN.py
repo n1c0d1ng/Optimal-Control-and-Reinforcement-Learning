@@ -79,8 +79,7 @@ class Neural_Network_One_Layer:
         self.bN = params[index:index+self.output_dim]
 
     # Ableitung nach dem Input: 
-    # V_x = delta^1 * W^1 
-    # delta^1 = W^N * [1 - (a_1)^2] 
+    # V_x = W^N * [1 - (a_1)^2] * W^1 
     def sensitivities(self, Input_Vector):
         a1 = self.ForwardPass(Input_Vector)[1]
         delta_1 = self.WN.flatten() * (1 - a1**2)       # (n,)
@@ -563,7 +562,8 @@ class Neural_ODE_MLP:
         return self.WN @ np.tanh(z) + self.bN               # (n,h)(h,1) = (n,1)
 
     def derivative_x(self, x, u):
-        x = np.atleast_1d(x); u = np.atleast_1d(u)
+        x = np.atleast_1d(x)
+        u = np.atleast_1d(u)
         z = self.W1x @ x + self.W1u @ u + self.b1           # (h,n)(n,1)+(h,m)(m,1) = (h,1)
         alpha = 1 - np.tanh(z)**2                           # (h,1)
         return self.WN @ np.diag(alpha) @ self.W1x          # (n,h)(h,h)(h,n) = (n,n)

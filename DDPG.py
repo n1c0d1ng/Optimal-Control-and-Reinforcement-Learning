@@ -7,12 +7,17 @@ tau = 0.001    # weiche Update-Rate
 learning_rate_actor = 1e-4
 learning_rate_critic = 1e-3
 
-def train_DDPG(Environment = OCP(100),num_episodes = 100, learning_rate = 0.0001, Capacity = 10000):
+def train_DDPG(
+        Environment = OCP(100),
+        num_episodes = 100, 
+        learning_rate = 0.0001, 
+        Capacity = 10000
+        ):
     # Initialisieren der Netzwerke
-    u = Neural_Network_One_Layer(n=5, input_dim=2, output_dim=1)          # Actor
-    Q = Neural_Network_One_Layer(n=10, input_dim=3, output_dim=1)         # Critic
-    u_target = Neural_Network_One_Layer(n=5, input_dim=2, output_dim=1)   # Target Actor
-    Q_target = Neural_Network_One_Layer(n=10, input_dim=3, output_dim=1)  # Target Critic
+    u = Neural_Network_One_Layer(n=20, input_dim=2, output_dim=1)          # Actor
+    Q = Neural_Network_One_Layer(n=20, input_dim=3, output_dim=1)         # Critic
+    u_target = Neural_Network_One_Layer(n=20, input_dim=2, output_dim=1)   # Target Actor
+    Q_target = Neural_Network_One_Layer(n=20, input_dim=3, output_dim=1)  # Target Critic
 
     # Selbe Initialisierung
     u_target.set_parameters(u.get_parameters())
@@ -141,7 +146,6 @@ def train_DDPG(Environment = OCP(100),num_episodes = 100, learning_rate = 0.0001
                 u_target.set_parameters(new_theta_target)
                 #------------------------------------------------
 
-    print("Succesful")
     return new_theta, new_phi
 
 # Aufruf des Programms zu testzwecken

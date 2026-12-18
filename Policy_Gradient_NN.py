@@ -20,11 +20,24 @@ def simulate_epoch(
     time_grid[0]  = 0.0
 
     for step in range(N):
-        mu = Policy.ForwardPass(np.array([time_grid[step], trajectory[step]]))[0]
+        # Policy Auswertung + Exploration
+        #---------------------------------------------------------
+        mu = Policy.ForwardPass(
+            np.array(
+                [
+                    time_grid[step], trajectory[step]
+                ]
+                )
+            )[0]
         if deterministic == True:
             u = mu
         else:
-            u = np.clip(np.random.normal(mu, sigma), -10, 10)
+            u = np.clip(
+                np.random.normal(mu, sigma), 
+                -10, 
+                10
+                )
+        #---------------------------------------------------------
         actions[step] = u
         rewards[step] = Environment.direct_reward(trajectory[step], u)
         trajectory[step + 1] = Environment.get_next_state(trajectory[step], u)
@@ -176,4 +189,174 @@ def train_step_pathwise(
 
     return episode_cost(rewards)   
 
-# Ende -----------------------------------------------------------------------------
+# DPG -----------------------------------------------------------------------------
+#
+#
+class DPG_Agent:
+    def __init__(self, Environment, dim_state = 1):
+        s = dim_state + 2
+        a = dim_state + 1
+        self.actor          = Neural_Network_One_Layer(20, a, 1)
+        self.critic         = Neural_Network_One_Layer(20, s ,1)   
+        self.actor_target   = Neural_Network_One_Layer(20, a, 1)
+        self.critic_target  = Neural_Network_One_Layer(20, s, 1)
+        self.buffer = []
+        self.batch_size = 20
+        self.tau = 0.001
+        self.Environment = Environment
+        self.learning_rate_critic = 1e-3
+        self.learning_rate_actor = 1e-3
+
+    def train_step(self, initial_state = 0.0, sigma = 0.1):
+
+        # Trajektorie in der echten Umgebung
+        #-----------------------------------------------------
+        traj, t_grid, actions, rewards = simulate_epoch(
+            self.Environment, 
+            self.actor, 
+            sigma=sigma, 
+            initial_state= initial_state
+        )
+
+        # Abspeichern der Trajektorie
+        for k in range(len(actions)):
+            self.buffer.append(
+                (
+                    t_grid[k], 
+                    traj[k], 
+                    actions[k],
+                    rewards[k], 
+                    t_grid[k+1], 
+                    traj[k+1],
+                    k == len(actions)-1 # Prüft Endzeitpunkt
+                )
+            )
+
+        if len(self.buffer) < self.batch_size:
+            return   # zu wenig Daten — noch keine Updates
+
+        buffer_arr = np.array(self.buffer)          
+        idx = np.random.choice(
+            len(self.buffer), 
+            self.batch_size, 
+            replace=False
+            )
+        self.batch = buffer_arr[idx]                    # (batch_size,7)       
+
+        # Daten extrahieren: 
+        #-----------------------------------------------------------------
+        s_batch = self.batch[:, 0:2]                    # (t, x)
+        a_batch = self.batch[:, 2]                      # (a)
+        r_batch = self.batch[:, 3]                      # (r)
+        s_next_batch = self.batch[:, 4:6]               # (t_next, x_next)
+        done_batch = self.batch[:, 6]                   # done 
+
+        # Anlegen der Arrays zum Speichern:
+        grad_phi = np.zeros(self.critic.parameter_dim)  # (dim_NN ,)
+        grad_theta = np.zeros(self.actor.parameter_dim) # (dim_NN ,)
+
+        # Q(s,a) = r + Q(s',a') -> y = Q(s,a)
+        for i in range(self.batch_size):
+
+            # a' = u(t',x') -> Predicted action nach Policy (target)
+            a_next = self.actor_target.ForwardPass(
+                np.array(
+                [
+                    s_next_batch[i, 0],         # time
+                    s_next_batch[i, 1]          # state
+                ]
+                )
+                )[0]   
+
+            # q' = Q(s',a') -> Predicted Kosten bei action a' (target)
+            q_next = self.critic_target.ForwardPass(
+                np.array(
+                    [
+                        s_next_batch[i, 0],     # time
+                        s_next_batch[i, 1],     # state
+                        a_next                  # action
+                    ]
+                    )
+                )[0]
+
+            # y = r + q' (basierend auf target)
+            y = r_batch[i] + (1 - done_batch[i]) * q_next
+
+            # q = Q(s,a)
+            q = self.critic.ForwardPass(
+                np.array(
+                    [
+                        s_batch[i, 0],          # time
+                        s_batch[i, 1],          # state
+                        a_batch[i]
+                    ]
+                    )
+                )[0] 
+
+            # dq/dphi
+            grad_Q = self.critic.Backpropagation(
+                np.array(
+                    [
+                        s_batch[i,0], 
+                        s_batch[i,1], 
+                        a_batch[i]
+                    ]
+                    )
+                )
+            
+            # L(phi) = 1/B sum (y- Q(phi))^2 
+            # -> L' = 2/B sum_i (y - Q(phi)) * dq/dphi
+            grad_phi += (2 * (q - y) / self.batch_size) * grad_Q
+
+        #  Gradientenschritt
+        self.critic.set_parameters(
+            self.critic.get_parameters() - self.learning_rate_critic * grad_phi
+        )
+
+        # d/dtheta J = E[d/da Q(s,a) * d/dtheta actor]
+        for i in range(self.batch_size):
+
+            a = self.actor.ForwardPass(
+                np.array(
+                    [
+                        s_batch[i,0], 
+                        s_batch[i,1]
+                    ]
+                    )
+            )[0]   
+
+            # dQ/da Gradient von Q nach a: nabla Q = [Q_t , Q_x , Q_a] 
+            grad_input = self.critic.sensitivities(
+                np.array(
+                    [
+                        s_batch[i,0], 
+                        s_batch[i,1],
+                        a
+                    ]
+                    )
+                )
+            grad_a = grad_input[2] 
+
+            # Gradient von u nach theta
+            grad_u = self.actor.Backpropagation(
+                np.array(
+                    [
+                        s_batch[i,0], 
+                        s_batch[i,1]
+                    ]
+                    )
+            )
+            grad_theta += (grad_a * grad_u) * 1/self.batch_size
+
+        self.actor.set_parameters(
+            self.actor.get_parameters() + self.learning_rate_actor * grad_theta
+        )
+
+        # Aktualisieren der Netzwerke
+        #-------------------------------------------------------------------------------
+        self.critic_target.set_parameters(
+            self.tau * self.critic.get_parameters() + (1 - self.tau) * self.critic_target.get_parameters()
+            )
+        self.actor_target.set_parameters(
+            self.tau * self.actor.get_parameters() + (1 - self.tau) * self.actor_target.get_parameters()
+            )
